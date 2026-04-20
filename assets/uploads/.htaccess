@@ -1,0 +1,19 @@
+# Uploaded user files — never execute, never list.
+Options -Indexes -ExecCGI
+
+# Disable PHP engine in this folder (mod_php). If PHP-FPM is used, the FilesMatch below also blocks execution.
+<IfModule mod_php.c>  php_flag engine off </IfModule>
+<IfModule mod_php7.c> php_flag engine off </IfModule>
+<IfModule mod_php8.c> php_flag engine off </IfModule>
+
+# Belt-and-braces: deny any script extensions that could be executed by the server.
+<FilesMatch "\.(php|php3|php4|php5|php7|php8|phtml|phar|pl|py|cgi|sh|asp|aspx|jsp|exe|bat|cmd)$">
+  Require all denied
+</FilesMatch>
+
+# Force .docx / .doc / .pdf to download rather than render inline (reduces XSS/mime surprises).
+<IfModule mod_headers.c>
+  <FilesMatch "\.(docx?|pdf|zip)$">
+    Header set Content-Disposition "attachment"
+  </FilesMatch>
+</IfModule>

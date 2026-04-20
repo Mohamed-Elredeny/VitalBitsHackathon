@@ -1,0 +1,5 @@
+# Block PHP execution in upload dir.
+php_flag engine off
+<FilesMatch "\.(php|phtml|phar|pl|py|jsp|asp|sh|cgi)$">
+  Require all denied
+</FilesMatch>

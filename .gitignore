@@ -1,0 +1,40 @@
+# --- Local secrets / per-host config (never commit DB creds) ---
+config.local.php
+.env
+.env.*
+
+# --- User-uploaded files (kept on each server, not in git) ---
+assets/uploads/*
+!assets/uploads/.htaccess
+!assets/uploads/.gitkeep
+!assets/uploads/messages/
+assets/uploads/messages/*
+!assets/uploads/messages/.htaccess
+!assets/uploads/messages/.gitkeep
+
+# --- Editor / OS junk ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Build artifacts / archives ---
+*.zip
+*.tar.gz
+*.log
+*.sqlite
+*.sqlite3
+*.db
+
+# --- PHP / Composer (if added later) ---
+/vendor/
+composer.phar
+
+# --- Backups / temp ---
+*.bak
+*.tmp
+IEEE_Hackathon_Registration_Form (1).docx
