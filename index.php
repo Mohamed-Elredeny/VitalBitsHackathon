@@ -97,6 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: ' . BASE_URL . '/result.php?registered=1'); exit;
             } catch (PDOException $e) {
                 if (db()->inTransaction()) db()->rollBack();
+                error_log('[vitalbits] register_team failed: ' . $e->getMessage());
                 if ($e->getCode() === '23000') {
                     $err = 'A student code in this team is already used by another team.';
                 } else {
@@ -301,7 +302,10 @@ function decorateAlert(el){
   btn.innerHTML = '&times;';
   btn.onclick = () => dismissAlert(el);
   el.appendChild(btn);
-  setTimeout(() => dismissAlert(el), ALERT_TIMEOUT);
+  // Success messages fade automatically; errors stay until the user closes them.
+  if (!el.classList.contains('err')) {
+    setTimeout(() => dismissAlert(el), ALERT_TIMEOUT);
+  }
 }
 function clearAlerts(){
   document.querySelectorAll('#alerts .alert').forEach(a => a.remove());

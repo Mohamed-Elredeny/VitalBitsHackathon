@@ -195,12 +195,16 @@ function render_progress(array $team): void {
   <?php if (!empty($_GET['registered'])): ?>
     <div class="alert ok">Team registered successfully. Any member can now sign in with their code and the team password.</div>
   <?php endif; ?>
+  <?php if (!empty($_GET['reset'])): ?>
+    <div class="alert ok">Team password updated. Sign in with your student code and the new password.</div>
+  <?php endif; ?>
   <?php if ($err): ?><div class="alert err"><?= htmlspecialchars($err) ?></div><?php endif; ?>
   <form method="post">
     <input type="hidden" name="signin" value="1">
     <label>Student Code</label><input name="code" required autofocus>
     <label>Team Password</label><input name="password" type="password" required>
-    <div class="actions" style="justify-content:flex-end">
+    <div class="actions" style="justify-content:space-between;align-items:center">
+      <a href="<?= BASE_URL ?>/forgot_password.php" class="muted" style="text-decoration:underline">Forgot team password?</a>
       <button class="btn" type="submit">Sign in</button>
     </div>
   </form>
