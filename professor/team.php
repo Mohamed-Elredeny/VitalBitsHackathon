@@ -8,7 +8,7 @@ $tid = (int)($_GET['id'] ?? $_POST['team_id'] ?? 0);
 if (!$tid) { header('Location: ' . BASE_URL . '/professor/dashboard.php'); exit; }
 
 // Make sure this team is assigned to the signed-in professor.
-$own = db()->prepare('SELECT 1 FROM teams WHERE id = ? AND assigned_professor_id = ?');
+$own = db()->prepare('SELECT 1 FROM team_professors WHERE team_id = ? AND professor_id = ?');
 $own->execute([$tid, $me['id']]);
 if (!$own->fetchColumn()) {
     http_response_code(403);
@@ -25,11 +25,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_status'])) {
     $status = $_POST['set_status'] ?? '';
     $fb     = trim($_POST['feedback'] ?? '');
     if (in_array($status, ['reviewing','needs_info','approved','rejected'], true)) {
+        // Ownership was verified above — limit to id is enough.
         $upd = db()->prepare(
-            'UPDATE teams SET status = ?, feedback = ?, reviewed_at = NOW()
-              WHERE id = ? AND assigned_professor_id = ?'
+            'UPDATE teams SET status = ?, feedback = ?, reviewed_at = NOW() WHERE id = ?'
         );
-        $upd->execute([$status, $fb, $tid, $me['id']]);
+        $upd->execute([$status, $fb, $tid]);
         if ($upd->rowCount()) {
             log_activity($tid, 'professor', $me['full_name'], 'status_changed',
                 'Status set to ' . strtoupper(str_replace('_',' ',$status)) . ($fb !== '' ? ' — feedback updated.' : ''));
@@ -55,12 +55,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['msg'])) {
 }
 
 $st = db()->prepare(
-    'SELECT id, team_name, description, video_url, template_url, status, feedback,
-            assigned_professor_id, created_at, reviewed_at
-       FROM teams WHERE id = ?'
+    'SELECT t.id, t.team_name, t.description, t.video_url, t.template_url, t.status, t.feedback,
+            t.created_at, t.reviewed_at,
+            (SELECT COUNT(*) FROM team_professors tp WHERE tp.team_id = t.id) AS assigned_count
+       FROM teams t WHERE t.id = ?'
 );
 $st->execute([$tid]);
 $team = $st->fetch();
+$team['professors'] = team_professors_list($tid);
 
 $ms = db()->prepare('SELECT code, full_name, email, program FROM team_members WHERE team_id = ?');
 $ms->execute([$tid]);
@@ -112,6 +114,13 @@ function render_progress(array $team): void {
     <span class="badge <?= $team['status'] ?>"><?= str_replace('_',' ', strtoupper($team['status'])) ?></span>
   </div>
   <p class="muted">Submitted <?= htmlspecialchars($team['created_at']) ?><?= $team['reviewed_at'] ? ' · last reviewed ' . htmlspecialchars($team['reviewed_at']) : '' ?></p>
+
+  <?php if (!empty($team['professors']) && count($team['professors']) > 1): ?>
+    <p class="muted">Reviewers:
+      <?php $names = array_map(fn($p) => htmlspecialchars($p['full_name']), $team['professors']); ?>
+      <?= implode(', ', $names) ?>
+    </p>
+  <?php endif; ?>
 
   <?php render_progress($team); ?>
 

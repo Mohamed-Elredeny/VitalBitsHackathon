@@ -91,12 +91,36 @@ function save_message_files(int $messageId, ?array $files): int {
 }
 
 /**
+ * Return [id, full_name, email] of every professor currently assigned to a team.
+ */
+function team_professors_list(int $teamId): array {
+    $st = db()->prepare(
+        'SELECT s.id, s.full_name, s.email
+           FROM team_professors tp JOIN staff s ON s.id = tp.professor_id
+          WHERE tp.team_id = ? ORDER BY s.full_name'
+    );
+    $st->execute([$teamId]);
+    return $st->fetchAll();
+}
+
+/**
+ * Return the IDs (as ints) of every professor currently assigned to a team.
+ */
+function team_professor_ids(int $teamId): array {
+    $st = db()->prepare('SELECT professor_id FROM team_professors WHERE team_id = ?');
+    $st->execute([$teamId]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/**
  * Compute application progress for a team.
  * Returns ['step'=>1..4, 'percent'=>0..100, 'label'=>string].
+ * Reads $team['assigned_count'] (preferred). Falls back to legacy
+ * $team['assigned_professor_id'] for older callers.
  */
 function team_progress(array $team): array {
     $status = $team['status'] ?? 'pending';
-    $assigned = !empty($team['assigned_professor_id']);
+    $assigned = !empty($team['assigned_count']) || !empty($team['assigned_professor_id']);
     if ($status === 'approved' || $status === 'rejected') {
         return ['step' => 4, 'percent' => 100, 'label' => 'Decision: ' . strtoupper($status)];
     }

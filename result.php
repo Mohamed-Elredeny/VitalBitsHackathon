@@ -3,6 +3,8 @@ require __DIR__ . '/lib/db.php';
 
 $err = null;
 $team = null;
+$codeMsg = null;
+$codeErr = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['signin'])) {
     $code = trim($_POST['code'] ?? '');
@@ -33,6 +35,40 @@ if (isset($_GET['logout'])) {
     header('Location: ' . BASE_URL . '/result.php'); exit;
 }
 
+// A signed-in student updates their own student ID (team_members.code).
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_code']) && !empty($_SESSION['student_code'])) {
+    $newCode = trim($_POST['new_code'] ?? '');
+    $oldCode = (string)$_SESSION['student_code'];
+    $tid     = (int)$_SESSION['student_team_id'];
+    if ($newCode === '' || mb_strlen($newCode) > 50) {
+        $codeErr = 'Enter a valid student ID (1–50 characters).';
+    } elseif ($newCode === $oldCode) {
+        $codeErr = 'New ID is the same as your current one.';
+    } else {
+        $chk = db()->prepare('SELECT 1 FROM team_members WHERE code = ? LIMIT 1');
+        $chk->execute([$newCode]);
+        if ($chk->fetchColumn()) {
+            $codeErr = 'That student ID is already taken.';
+        } else {
+            try {
+                $upd = db()->prepare('UPDATE team_members SET code = ? WHERE code = ? AND team_id = ?');
+                $upd->execute([$newCode, $oldCode, $tid]);
+                if ($upd->rowCount()) {
+                    $_SESSION['student_code'] = $newCode;
+                    log_activity($tid, 'student', $_SESSION['student_name'] ?? $newCode, 'student_id_changed',
+                        'Student ID changed from ' . $oldCode . ' to ' . $newCode . '.');
+                    header('Location: ' . BASE_URL . '/result.php?id_changed=1#me'); exit;
+                }
+                $codeErr = 'Could not update your student ID. Please sign in again.';
+            } catch (PDOException $e) {
+                $codeErr = ($e->getCode() === '23000')
+                    ? 'That student ID is already taken.'
+                    : 'Database error while updating your ID.';
+            }
+        }
+    }
+}
+
 // Post a new chat message from a signed-in student (with optional file uploads)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['msg']) && !empty($_SESSION['student_team_id'])) {
     $body = trim($_POST['body'] ?? '');
@@ -54,12 +90,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['msg']) && !empty($_SE
 
 if (!empty($_SESSION['student_team_id'])) {
     $st = db()->prepare(
-        'SELECT id, team_name, description, video_url, template_url, status, feedback, assigned_professor_id
-           FROM teams WHERE id = ?'
+        'SELECT t.id, t.team_name, t.description, t.video_url, t.template_url, t.status, t.feedback,
+                (SELECT COUNT(*) FROM team_professors tp WHERE tp.team_id = t.id) AS assigned_count
+           FROM teams t WHERE t.id = ?'
     );
     $st->execute([$_SESSION['student_team_id']]);
     $team = $st->fetch();
     if ($team) {
+        $team['professors'] = team_professors_list((int)$team['id']);
         $ms = db()->prepare('SELECT code, full_name, email, program FROM team_members WHERE team_id = ?');
         $ms->execute([$team['id']]);
         $team['team_members'] = $ms->fetchAll();
@@ -116,7 +154,32 @@ function render_progress(array $team): void {
   <?php $status = $team['status'] ?? 'pending'; ?>
   <p>Status: <span class="badge <?= htmlspecialchars($status) ?>"><?= str_replace('_',' ', $status) ?></span></p>
 
+  <?php if (!empty($team['professors'])): ?>
+    <p class="muted">Reviewer<?= count($team['professors']) > 1 ? 's' : '' ?>:
+      <?php $names = array_map(fn($p) => htmlspecialchars($p['full_name']), $team['professors']); ?>
+      <?= implode(', ', $names) ?>
+    </p>
+  <?php endif; ?>
+
   <?php render_progress($team); ?>
+
+  <?php if (!empty($_GET['id_changed'])): ?>
+    <div class="alert ok">Your student ID has been updated. Use it next time you sign in.</div>
+  <?php endif; ?>
+
+  <details id="me" class="info-block" style="margin-top:14px" <?= $codeErr ? 'open' : '' ?>>
+    <summary><b>Change my Student ID</b></summary>
+    <p class="muted" style="margin-top:8px">Update the student ID linked to your account. Each ID must be unique across all teams.</p>
+    <?php if ($codeErr): ?><div class="alert err"><?= htmlspecialchars($codeErr) ?></div><?php endif; ?>
+    <form method="post" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+      <input type="hidden" name="change_code" value="1">
+      <div style="flex:1;min-width:220px">
+        <label>New Student ID</label>
+        <input name="new_code" maxlength="50" required>
+      </div>
+      <button class="btn" type="submit">Save new ID</button>
+    </form>
+  </details>
 
   <h3>Project</h3>
   <p><?= nl2br(htmlspecialchars($team['description'])) ?></p>

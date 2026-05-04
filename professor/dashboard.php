@@ -9,9 +9,11 @@ $st = db()->prepare(
     'SELECT t.id, t.team_name, t.description, t.video_url, t.template_url,
             t.status, t.created_at, t.reviewed_at,
             (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id) AS member_count,
-            (SELECT COUNT(*) FROM team_messages g WHERE g.team_id = t.id) AS message_count
+            (SELECT COUNT(*) FROM team_messages g WHERE g.team_id = t.id) AS message_count,
+            (SELECT COUNT(*) FROM team_professors tp WHERE tp.team_id = t.id) AS assigned_count
        FROM teams t
-      WHERE t.assigned_professor_id = ?
+       JOIN team_professors me_tp ON me_tp.team_id = t.id
+      WHERE me_tp.professor_id = ?
       ORDER BY FIELD(t.status,"needs_info","reviewing","pending","approved","rejected"), t.created_at DESC'
 );
 $st->execute([$me['id']]);

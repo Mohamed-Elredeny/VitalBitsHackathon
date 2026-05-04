@@ -6,6 +6,7 @@ CREATE DATABASE IF NOT EXISTS `aiu_health`
 USE `aiu_health`;
 
 DROP TABLE IF EXISTS `team_members`;
+DROP TABLE IF EXISTS `team_professors`;
 DROP TABLE IF EXISTS `teams`;
 DROP TABLE IF EXISTS `staff`;
 
@@ -31,6 +32,15 @@ CREATE TABLE `teams` (
   `created_at`            TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `reviewed_at`           TIMESTAMP NULL DEFAULT NULL,
   FOREIGN KEY (`assigned_professor_id`) REFERENCES `staff`(`id`) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE `team_professors` (
+  `team_id`      INT UNSIGNED NOT NULL,
+  `professor_id` INT UNSIGNED NOT NULL,
+  `assigned_at`  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`team_id`, `professor_id`),
+  FOREIGN KEY (`team_id`)      REFERENCES `teams`(`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`professor_id`) REFERENCES `staff`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE `team_members` (
@@ -76,6 +86,20 @@ CREATE TABLE `team_activity` (
 
 -- Migration: add template_url to existing installs (safe to re-run on MySQL 8+).
 ALTER TABLE `teams` ADD COLUMN IF NOT EXISTS `template_url` VARCHAR(500) DEFAULT NULL AFTER `video_url`;
+
+-- Migration: introduce many-to-many team↔professor relation (safe to re-run).
+CREATE TABLE IF NOT EXISTS `team_professors` (
+  `team_id`      INT UNSIGNED NOT NULL,
+  `professor_id` INT UNSIGNED NOT NULL,
+  `assigned_at`  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`team_id`, `professor_id`),
+  FOREIGN KEY (`team_id`)      REFERENCES `teams`(`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`professor_id`) REFERENCES `staff`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Copy any existing single-professor assignment into the new join table.
+INSERT IGNORE INTO `team_professors` (`team_id`, `professor_id`)
+SELECT `id`, `assigned_professor_id` FROM `teams` WHERE `assigned_professor_id` IS NOT NULL;
 
 -- Default admin (email: admin@aiu.edu.eg, password: admin123)
 -- Change this immediately after first login!
